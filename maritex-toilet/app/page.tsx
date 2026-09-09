@@ -14,14 +14,15 @@ export default function Home() {
   const [isConnected, setIsConnected] = useState<boolean>(false);
 
   useEffect(() => {
-    const apiKey = process.env.NEXT_PUBLIC_ABLY_KEY;
-    if (!apiKey) {
-      console.error('Brak NEXT_PUBLIC_ABLY_KEY w zmiennych srodowiskowych.');
-      return;
-    }
+    // Łączenie przez serverless token auth bez ujawniania klucza API w przeglądarce
+    const client = new Ably.Realtime({
+      authUrl: '/api/ably-token',
+    });
 
-    const client = new Ably.Realtime({ key: apiKey });
-    const channel = client.channels.get('toilet-channel');
+    // rewind: '1' natychmiast pobiera ostatnią wiadomość zapisaną na kanale
+    const channel = client.channels.get('toilet-channel', {
+      params: { rewind: '1' },
+    });
 
     client.connection.on('connected', () => setIsConnected(true));
     client.connection.on('disconnected', () => setIsConnected(false));
@@ -47,7 +48,13 @@ export default function Home() {
         
         {/* Status połączenia z brokerem */}
         <div className="flex items-center gap-2 mb-8 bg-zinc-800/60 px-3 py-1.5 rounded-full border border-zinc-700/50">
-          <span className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-500 shadow-[0_0_8px_#10b981]' : 'bg-amber-500'}`} />
+          <span
+            className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${
+              isConnected
+                ? 'bg-emerald-500 shadow-[0_0_8px_#10b981]'
+                : 'bg-amber-500 animate-pulse'
+            }`}
+          />
           <span className="text-xs font-medium text-zinc-400">
             {isConnected ? 'Połączono na żywo' : 'Łączenie z brokerem...'}
           </span>
@@ -75,7 +82,7 @@ export default function Home() {
         </h1>
         <p className="text-sm text-zinc-400 mb-8">
           {!data
-            ? 'Czekam na pierwszą ramkę z czujnika...'
+            ? 'Pobieranie ostatniego stanu...'
             : isOccupied
             ? 'Światło włączone'
             : 'Światło wyłączone'}
