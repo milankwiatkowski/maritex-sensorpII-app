@@ -41,6 +41,14 @@ export default function Home() {
 
   const isOccupied = data?.isOccupied ?? false;
 
+  useEffect(() => {
+    document.title = !data
+      ? 'Łazienka - łączenie...'
+      : isOccupied
+      ? 'Łazienka zajęta'
+      : 'Łazienka wolna';
+  }, [data, isOccupied]);
+
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-6 select-none font-sans">
       <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-3xl p-8 shadow-2xl flex flex-col items-center text-center">
@@ -71,7 +79,7 @@ export default function Home() {
         </div>
 
         <h1 className="text-3xl font-extrabold tracking-tight mb-2">
-          {!data ? 'Oczekiwanie...' : isOccupied ? 'Zajęte' : 'Wolne'}
+          {!data ? 'Oczekiwanie...' : isOccupied ? '🚽 Zajęte :( 🚽' : '🚽 Wolne 🚽'}
         </h1>
         <p className="text-sm text-zinc-400 mb-8">
           {!data
