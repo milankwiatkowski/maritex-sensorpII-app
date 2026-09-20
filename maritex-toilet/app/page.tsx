@@ -9,6 +9,32 @@ interface SensorTelemetry {
   timestamp: string;
 }
 
+function parseSensorTelemetry(raw: unknown): SensorTelemetry | null {
+  let value: unknown = raw;
+
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      console.error('[toilet-channel] Nie udało się sparsować danych z Ably jako JSON:', raw);
+      return null;
+    }
+  }
+
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    typeof (value as SensorTelemetry).illuminance !== 'number' ||
+    typeof (value as SensorTelemetry).isOccupied !== 'boolean' ||
+    typeof (value as SensorTelemetry).timestamp !== 'string'
+  ) {
+    console.error('[toilet-channel] Otrzymano dane o nieoczekiwanym kształcie:', raw);
+    return null;
+  }
+
+  return value as SensorTelemetry;
+}
+
 export default function Home() {
   const [data, setData] = useState<SensorTelemetry | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -29,8 +55,9 @@ export default function Home() {
     client.connection.on('failed', () => setIsConnected(false));
 
     channel.subscribe('light-update', (message: Ably.Message) => {
-      if (message.data) {
-        setData(message.data as SensorTelemetry);
+      const telemetry = parseSensorTelemetry(message.data);
+      if (telemetry) {
+        setData(telemetry);
       }
     });
 
