@@ -15,6 +15,15 @@ const TOILETS = [
 const BATTERY_LOW_V = 2.7;
 const BATTERY_CRITICAL_V = 2.5;
 
+// Czujniki jakości powietrza (Tektelic Breeze-V) – wiadomości 'air-update'.
+// Etykieta kafelka; jeśli czujników będzie więcej, każdy dostanie swój kafelek
+// podpisany nazwą urządzenia z Embedded LNS.
+const AIR_LABEL = 'Jakość powietrza';
+
+// Progi CO2 w ppm (typowe wartości dla pomieszczeń)
+const CO2_WARN_PPM = 1000;
+const CO2_BAD_PPM = 1400;
+
 interface SensorTelemetry {
   illuminance: number;
   isOccupied: boolean;
@@ -53,6 +62,42 @@ function parseSensorTelemetry(raw: unknown): SensorTelemetry | null {
   return v;
 }
 
+interface AirTelemetry {
+  sensorId: string;
+  sensorName?: string;
+  co2?: number | null;
+  temperature?: number | null;
+  humidity?: number | null;
+  pressure?: number | null;
+  motion?: boolean | null;
+  batteryPct?: number | null;
+  batteryV?: number | null;
+  timestamp: string;
+}
+
+function parseAirTelemetry(raw: unknown): AirTelemetry | null {
+  let value: unknown = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      console.error('[toilet-channel] Nie udało się sparsować air-update jako JSON:', raw);
+      return null;
+    }
+  }
+  const v = value as AirTelemetry;
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    typeof v.sensorId !== 'string' ||
+    typeof v.timestamp !== 'string'
+  ) {
+    console.error('[toilet-channel] air-update o nieoczekiwanym kształcie:', raw);
+    return null;
+  }
+  return v;
+}
+
 // Do którego kafelka należy odczyt
 function tileKeyFor(sensorId?: string): string | null {
   // Wiadomości w starym formacie (bez sensorId) trafiają do pierwszego kafelka
@@ -76,6 +121,65 @@ function batteryInfo(v?: number): { text: string; className: string } | null {
     return { text: `Bateria czujnika: ${volts} – niska`, className: 'text-amber-400' };
   }
   return { text: `Bateria czujnika: ${volts}`, className: 'text-zinc-500' };
+}
+
+function co2Info(ppm?: number | null): { text: string; className: string } {
+  if (typeof ppm !== 'number') return { text: 'Brak odczytu', className: 'text-zinc-500' };
+  if (ppm >= CO2_BAD_PPM) return { text: 'Przewietrz pomieszczenie', className: 'text-rose-400' };
+  if (ppm >= CO2_WARN_PPM) return { text: 'Powietrze średnie', className: 'text-amber-400' };
+  return { text: 'Powietrze dobre', className: 'text-emerald-400' };
+}
+
+function fmt(v: number | null | undefined, digits: number, unit: string): string {
+  return typeof v === 'number' ? `${v.toFixed(digits)} ${unit}` : '--';
+}
+
+function AirTile({ label, data }: { label: string; data: AirTelemetry }) {
+  const co2 = co2Info(data.co2);
+  const battery =
+    typeof data.batteryPct === 'number'
+      ? `Bateria czujnika: ${data.batteryPct}%`
+      : typeof data.batteryV === 'number'
+      ? `Bateria czujnika: ${data.batteryV.toFixed(2)} V`
+      : 'Bateria czujnika: --';
+  const batteryLow = typeof data.batteryPct === 'number' && data.batteryPct < 20;
+
+  const stats: { name: string; value: string }[] = [
+    { name: 'Temperatura', value: fmt(data.temperature, 1, '°C') },
+    { name: 'Wilgotność', value: fmt(data.humidity, 1, '%') },
+    { name: 'Ciśnienie', value: fmt(data.pressure, 1, 'hPa') },
+    {
+      name: 'Ruch',
+      value: typeof data.motion === 'boolean' ? (data.motion ? 'Wykryto' : 'Brak') : '--',
+    },
+  ];
+
+  return (
+    <div className="w-full md:col-span-2 bg-zinc-900 border border-zinc-800 rounded-3xl p-8 shadow-2xl flex flex-col items-center text-center">
+      <h2 className="text-lg font-semibold text-zinc-300 mb-6">{label}</h2>
+
+      <p className="text-xs text-zinc-500 mb-1">CO₂</p>
+      <p className="text-5xl font-extrabold font-mono tracking-tight mb-2">
+        {typeof data.co2 === 'number' ? data.co2 : '--'}
+        <span className="text-xl font-semibold text-zinc-400"> ppm</span>
+      </p>
+      <p className={`text-sm mb-8 ${co2.className}`}>{co2.text}</p>
+
+      <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-3 pt-6 border-t border-zinc-800">
+        {stats.map((s) => (
+          <div key={s.name} className="bg-zinc-950/60 rounded-2xl p-4 border border-zinc-800/80">
+            <span className="text-xs text-zinc-500 block mb-1">{s.name}</span>
+            <span className="text-lg font-bold font-mono text-zinc-200">{s.value}</span>
+          </div>
+        ))}
+      </div>
+
+      <p className="mt-4 text-xs text-zinc-500">
+        Ostatni odczyt: {new Date(data.timestamp).toLocaleTimeString()}
+      </p>
+      <p className={`mt-1 text-xs ${batteryLow ? 'text-amber-400' : 'text-zinc-500'}`}>{battery}</p>
+    </div>
+  );
 }
 
 function ToiletTile({ label, data }: { label: string; data?: SensorTelemetry }) {
@@ -139,6 +243,7 @@ function ToiletTile({ label, data }: { label: string; data?: SensorTelemetry }) 
 
 export default function Home() {
   const [readings, setReadings] = useState<Record<string, SensorTelemetry>>({});
+  const [airReadings, setAirReadings] = useState<Record<string, AirTelemetry>>({});
   const [isConnected, setIsConnected] = useState<boolean>(false);
 
   useEffect(() => {
@@ -147,10 +252,10 @@ export default function Home() {
       authUrl: '/api/ably-token',
     });
 
-    // rewind: '10' pobiera ostatnie wiadomości z kanału, żeby od razu
-    // pokazać stan obu toalet (każdy czujnik raportuje co 60 s)
+    // rewind: '20' pobiera ostatnie wiadomości z kanału, żeby od razu
+    // pokazać stan wszystkich czujników (toalety raportują co 60 s)
     const channel = client.channels.get('toilet-channel', {
-      params: { rewind: '10' },
+      params: { rewind: '20' },
     });
 
     client.connection.on('connected', () => setIsConnected(true));
@@ -172,6 +277,23 @@ export default function Home() {
           batteryV: telemetry.batteryV ?? prev[key]?.batteryV,
         },
       }));
+    });
+
+    channel.subscribe('air-update', (message: Ably.Message) => {
+      const air = parseAirTelemetry(message.data);
+      if (!air) return;
+
+      setAirReadings((prev) => {
+        const old = prev[air.sensorId];
+        // Raporty mogą zawierać tylko część pól – brakujące bierzemy z poprzedniego odczytu
+        const merged: AirTelemetry = { ...old, ...air };
+        for (const k of Object.keys(air) as (keyof AirTelemetry)[]) {
+          if (air[k] === null || air[k] === undefined) {
+            (merged as unknown as Record<string, unknown>)[k] = old?.[k];
+          }
+        }
+        return { ...prev, [air.sensorId]: merged };
+      });
     });
 
     return () => {
@@ -199,6 +321,14 @@ export default function Home() {
       <div className="w-full max-w-3xl grid grid-cols-1 md:grid-cols-2 gap-6">
         {TOILETS.map((t) => (
           <ToiletTile key={t.key} label={t.label} data={readings[t.key]} />
+        ))}
+
+        {Object.values(airReadings).map((a, i, all) => (
+          <AirTile
+            key={a.sensorId}
+            label={all.length === 1 ? AIR_LABEL : `${AIR_LABEL} – ${a.sensorName ?? a.sensorId}`}
+            data={a}
+          />
         ))}
       </div>
     </main>
