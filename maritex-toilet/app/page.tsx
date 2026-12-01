@@ -7,7 +7,7 @@ import * as Ably from 'ably';
 // devEui: DevEUI czujnika z Embedded LNS (wielkość liter bez znaczenia).
 // Kafelek z pustym devEui dostaje odczyty z każdego czujnika, którego nie ma na liście.
 const TOILETS = [
-  { key: 'toaleta', label: 'Toaleta', devEui: '647fda0000022646' },
+  { key: 'toaleta', label: 'Toaleta męska', devEui: '647fda0000022646' },
   { key: 'toaleta-damska', label: 'Toaleta damska', devEui: '647fda0000025d16' },
 ];
 
