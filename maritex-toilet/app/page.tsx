@@ -8,7 +8,7 @@ import * as Ably from 'ably';
 // Kafelek z pustym devEui dostaje odczyty z każdego czujnika, którego nie ma na liście.
 const TOILETS = [
   { key: 'toaleta', label: 'Toaleta', devEui: '647fda0000022646' },
-  { key: 'toaleta-damska', label: 'Toaleta damska', devEui: '' },
+  { key: 'toaleta-damska', label: 'Toaleta damska', devEui: '647fda0000025d16' },
 ];
 
 // Progi napięcia baterii czujnika (orientacyjne, w woltach)
@@ -148,10 +148,6 @@ function AirTile({ label, data }: { label: string; data: AirTelemetry }) {
     { name: 'Temperatura', value: fmt(data.temperature, 1, '°C') },
     { name: 'Wilgotność', value: fmt(data.humidity, 1, '%') },
     { name: 'Ciśnienie', value: fmt(data.pressure, 1, 'hPa') },
-    {
-      name: 'Ruch',
-      value: typeof data.motion === 'boolean' ? (data.motion ? 'Wykryto' : 'Brak') : '--',
-    },
   ];
 
   return (
@@ -165,7 +161,7 @@ function AirTile({ label, data }: { label: string; data: AirTelemetry }) {
       </p>
       <p className={`text-sm mb-8 ${co2.className}`}>{co2.text}</p>
 
-      <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-3 pt-6 border-t border-zinc-800">
+      <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-3 pt-6 border-t border-zinc-800">
         {stats.map((s) => (
           <div key={s.name} className="bg-zinc-950/60 rounded-2xl p-4 border border-zinc-800/80">
             <span className="text-xs text-zinc-500 block mb-1">{s.name}</span>
