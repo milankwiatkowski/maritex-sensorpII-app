@@ -7,7 +7,7 @@ import * as Ably from 'ably';
 // devEui: DevEUI czujnika z Embedded LNS (wielkość liter bez znaczenia).
 // Kafelek z pustym devEui dostaje odczyty z każdego czujnika, którego nie ma na liście.
 const TOILETS = [
-  { key: 'toaleta', label: 'Toaleta męska', devEui: '647fda0000022646' },
+  { key: 'toaleta', label: 'Toaleta męska', devEui: '647fda0000022654' }, // Tektelic-Meska-II
   { key: 'toaleta-damska', label: 'Toaleta damska', devEui: '647fda0000025d16' },
 ];
 
@@ -31,6 +31,7 @@ interface SensorTelemetry {
   sensorId?: string;
   sensorName?: string;
   batteryV?: number;
+  temperature?: number;
 }
 
 function parseSensorTelemetry(raw: unknown): SensorTelemetry | null {
@@ -53,7 +54,8 @@ function parseSensorTelemetry(raw: unknown): SensorTelemetry | null {
     typeof v.isOccupied !== 'boolean' ||
     typeof v.timestamp !== 'string' ||
     (v.sensorId !== undefined && typeof v.sensorId !== 'string') ||
-    (v.batteryV !== undefined && v.batteryV !== null && typeof v.batteryV !== 'number')
+    (v.batteryV !== undefined && v.batteryV !== null && typeof v.batteryV !== 'number') ||
+    (v.temperature !== undefined && v.temperature !== null && typeof v.temperature !== 'number')
   ) {
     console.error('[toilet-channel] Otrzymano dane o nieoczekiwanym kształcie:', raw);
     return null;
@@ -215,9 +217,9 @@ function ToiletTile({ label, data }: { label: string; data?: SensorTelemetry }) 
       {/* Parametry czujnika */}
       <div className="w-full grid grid-cols-2 gap-3 pt-6 border-t border-zinc-800">
         <div className="bg-zinc-950/60 rounded-2xl p-4 border border-zinc-800/80">
-          <span className="text-xs text-zinc-500 block mb-1">Natężenie światła</span>
+          <span className="text-xs text-zinc-500 block mb-1">Temperatura</span>
           <span className="text-xl font-bold font-mono text-zinc-200">
-            {data ? `${data.illuminance} lx` : '--'}
+            {typeof data?.temperature === 'number' ? `${data.temperature.toFixed(1)} °C` : '--'}
           </span>
         </div>
 
@@ -269,8 +271,9 @@ export default function Home() {
         ...prev,
         [key]: {
           ...telemetry,
-          // jeśli w tej wiadomości nie ma baterii, zostaw ostatnią znaną wartość
+          // jeśli w tej wiadomości nie ma baterii lub temperatury, zostaw ostatnią znaną wartość
           batteryV: telemetry.batteryV ?? prev[key]?.batteryV,
+          temperature: telemetry.temperature ?? prev[key]?.temperature,
         },
       }));
     });
